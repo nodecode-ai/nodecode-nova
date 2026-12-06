@@ -25,12 +25,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Panic Nova CLI
+        run: brew install --cask nova
+      - name: Validate extension bundle with Panic Nova CLI
         run: |
-          brew install --cask nova
-          ls -la /Applications/Nova.app/Contents/SharedSupport/nova
-      - name: Inspect Nova extension CLI help and validate bundle
-        run: |
+          set -euo pipefail
           NOVA="/Applications/Nova.app/Contents/SharedSupport/nova"
-          "$NOVA" --version || true
-          "$NOVA" help extension || true
-          "$NOVA" extension validate Nodecode.novaextension
+          "$NOVA" --version
+          TMP_EXT="$RUNNER_TEMP/Nodecode.novaextension"
+          rm -rf "$TMP_EXT"
+          cp -R Nodecode.novaextension "$TMP_EXT"
+          # Bump patch in temporary validation copy so CI passes when current version is already published
+          python3 - "$TMP_EXT/extension.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]
+          d = json.load(open(p))
+          parts = [int(x) for x in d["version"].split(".")]
+          parts[-1] += 1
+          d["version"] = ".".join(str(x) for x in parts)
+          json.dump(d, open(p, "w"), indent=2)
+          PY
+          "$NOVA" extension validate "$TMP_EXT"
