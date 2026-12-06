@@ -53,7 +53,7 @@ jobs:
 
           def run_pty(cmd, timeout=30, on_buf=None):
               master, slave = pty.openpty()
-              proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+              proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
               os.close(slave)
               buf = b""
               sent = set()
@@ -105,7 +105,7 @@ jobs:
           print("=== 2. nova extension login ===", flush=True)
           def login_handler(buf, master, sent):
               low = buf.decode("utf-8", "replace").lower()
-              if ("email" in low or "username" in low) and "email" not in sent:
+              if ("user:" in low or "email" in low or "username" in low) and "email" not in sent:
                   sent.add("email")
                   time.sleep(0.2)
                   os.write(master, (EMAIL + "\n").encode())
