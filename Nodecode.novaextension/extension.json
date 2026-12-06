@@ -1,0 +1,156 @@
+{
+  "identifier": "ai.nodecode.nodecode",
+  "name": "Nodecode",
+  "organization": "Foresight Labs",
+  "description": "Run Nodecode CLI tasks and query Cyber v1 with Zero Data Retention directly from Nova.",
+  "version": "0.1.0",
+  "categories": [
+    "commands",
+    "tasks"
+  ],
+  "license": "MIT",
+  "homepage": "https://nodecode.ai/docs/install",
+  "repository": "https://github.com/nodecode-ai/nodecode-nova",
+  "bugs": "https://github.com/nodecode-ai/nodecode-nova/issues",
+  "main": "main.js",
+  "min_runtime": "10.0",
+  "entitlements": {
+    "process": true,
+    "requests": true
+  },
+  "commands": {
+    "editor": [
+      {
+        "title": "Ask Cyber v1 About Selection",
+        "command": "ai.nodecode.nodecode.askSelection",
+        "when": "editorHasFocus"
+      },
+      {
+        "title": "Security Review Selection (Cyber v1)",
+        "command": "ai.nodecode.nodecode.securityReview",
+        "when": "editorHasFocus"
+      },
+      {
+        "title": "Suggest Fix for Selection (Cyber v1)",
+        "command": "ai.nodecode.nodecode.suggestFix",
+        "when": "editorHasFocus"
+      },
+      {
+        "title": "Run Nodecode CLI on Selection",
+        "command": "ai.nodecode.nodecode.runCliOnSelection",
+        "when": "editorHasFocus"
+      }
+    ],
+    "extensions": [
+      {
+        "title": "Set Cyber v1 API Key",
+        "command": "ai.nodecode.nodecode.setApiKey"
+      },
+      {
+        "title": "Remove Cyber v1 API Key",
+        "command": "ai.nodecode.nodecode.removeApiKey"
+      },
+      {
+        "title": "Test Cyber v1 Connection",
+        "command": "ai.nodecode.nodecode.testConnection"
+      },
+      {
+        "title": "Check Nodecode CLI Installation",
+        "command": "ai.nodecode.nodecode.checkCli"
+      }
+    ]
+  },
+  "config": [
+    {
+      "key": "ai.nodecode.nodecode.cliPath",
+      "title": "Nodecode CLI Path",
+      "description": "Executable name or absolute path to the nodecode CLI binary.",
+      "type": "path",
+      "default": "nodecode",
+      "placeholder": "nodecode"
+    },
+    {
+      "key": "ai.nodecode.nodecode.profile",
+      "title": "Nodecode Profile",
+      "description": "Optional profile name passed via -p when running Nodecode CLI commands and tasks.",
+      "type": "string",
+      "placeholder": "default"
+    },
+    {
+      "key": "ai.nodecode.nodecode.apiBaseUrl",
+      "title": "Cyber v1 API Base URL",
+      "description": "OpenAI-compatible API base URL. HTTPS is required for remote hosts.",
+      "type": "string",
+      "default": "https://api.nodecode.ai/v1",
+      "placeholder": "https://api.nodecode.ai/v1"
+    },
+    {
+      "key": "ai.nodecode.nodecode.model",
+      "title": "Model",
+      "description": "Model identifier used for Cyber v1 editor actions and CLI prompts.",
+      "type": "string",
+      "default": "nodecode-cyber-v1",
+      "placeholder": "nodecode-cyber-v1"
+    },
+    {
+      "key": "ai.nodecode.nodecode.temperature",
+      "title": "Temperature",
+      "description": "Sampling temperature for Cyber v1 chat completions (0.0 to 2.0).",
+      "type": "number",
+      "default": 0.2,
+      "min": 0.0,
+      "max": 2.0
+    },
+    {
+      "key": "ai.nodecode.nodecode.maxTokens",
+      "title": "Max Output Tokens",
+      "description": "Upper bound on completion tokens per Cyber v1 request.",
+      "type": "number",
+      "default": 2048,
+      "min": 64,
+      "max": 32768
+    },
+    {
+      "title": "API Key",
+      "description": "Store your Cyber v1 API key securely in macOS Keychain.",
+      "type": "command",
+      "command": "ai.nodecode.nodecode.setApiKey"
+    },
+    {
+      "title": "Connection Check",
+      "description": "Verify reachability of the configured API endpoint.",
+      "type": "command",
+      "command": "ai.nodecode.nodecode.testConnection"
+    }
+  ],
+  "configWorkspace": [
+    {
+      "key": "ai.nodecode.nodecode.cliPath",
+      "title": "Nodecode CLI Path",
+      "description": "Workspace override for the nodecode CLI binary path.",
+      "type": "path",
+      "placeholder": "Inherit global setting"
+    },
+    {
+      "key": "ai.nodecode.nodecode.profile",
+      "title": "Nodecode Profile",
+      "description": "Workspace override for the Nodecode CLI profile (-p).",
+      "type": "string",
+      "placeholder": "Inherit global setting"
+    },
+    {
+      "key": "ai.nodecode.nodecode.apiBaseUrl",
+      "title": "Cyber v1 API Base URL",
+      "description": "Workspace override for the API base URL.",
+      "type": "string",
+      "placeholder": "Inherit global setting"
+    },
+    {
+      "key": "ai.nodecode.nodecode.model",
+      "title": "Model",
+      "description": "Workspace override for the model identifier.",
+      "type": "string",
+      "placeholder": "Inherit global setting"
+    }
+  ]
+}
