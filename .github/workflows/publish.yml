@@ -20,19 +20,10 @@ jobs:
         run: node --test tests/test_extension.cjs
       - name: Install Panic Nova CLI
         run: brew install --cask nova
-      - name: Validate bundle and inspect publish CLI flags
+      - name: Validate bundle
         run: |
           NOVA="/Applications/Nova.app/Contents/SharedSupport/nova"
           "$NOVA" extension validate Nodecode.novaextension
-          echo "=== help login ==="
-          "$NOVA" help extension login || true
-          echo "=== help publish ==="
-          "$NOVA" help extension publish || true
-          echo "=== help whoami ==="
-          "$NOVA" help extension whoami || true
-          echo "=== keychain ==="
-          security default-keychain || true
-          security list-keychains || true
       - name: Publish extension bundle
         if: ${{ inputs.dry_run == false }}
         env:
@@ -45,10 +36,10 @@ jobs:
             echo "Missing PANIC_EMAIL or PANIC_PASSWORD secrets" >&2
             exit 1
           fi
-          # Ensure a writable unlocked keychain exists for macOS Keychain storage
           KC_PASS="$(uuidgen)"
           KC_PATH="$RUNNER_TEMP/nova-publish.keychain-db"
           security create-keychain -p "$KC_PASS" "$KC_PATH"
+          security list-keychains -d user -s "$KC_PATH" /Users/runner/Library/Keychains/login.keychain-db
           security default-keychain -s "$KC_PATH"
           security unlock-keychain -p "$KC_PASS" "$KC_PATH"
           security set-keychain-settings -t 3600 -u "$KC_PATH"
@@ -73,18 +64,6 @@ jobs:
           exit [lindex $result 3]
           EOF
           "$NOVA" extension whoami
-          expect <<'EOF'
-          set timeout 120
-          spawn /Applications/Nova.app/Contents/SharedSupport/nova extension publish Nodecode.novaextension
-          expect {
-            -re {(?i)\(y/n\)|continue|confirm|publish\?} {
-              send -- "y\r"
-              exp_continue
-            }
-            eof
-          }
-          catch wait result
-          exit [lindex $result 3]
-          EOF
+          "$NOVA" extension publish Nodecode.novaextension --no-confirm
           "$NOVA" extension logout || true
           security delete-keychain "$KC_PATH" || true
