@@ -1,0 +1,90 @@
+name: Publish to Panic Nova Extension Library
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate and show CLI flags without publishing"
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run unit and loopback E2E tests
+        run: node --test tests/test_extension.cjs
+      - name: Install Panic Nova CLI
+        run: brew install --cask nova
+      - name: Validate bundle and inspect publish CLI flags
+        run: |
+          NOVA="/Applications/Nova.app/Contents/SharedSupport/nova"
+          "$NOVA" extension validate Nodecode.novaextension
+          echo "=== help login ==="
+          "$NOVA" help extension login || true
+          echo "=== help publish ==="
+          "$NOVA" help extension publish || true
+          echo "=== help whoami ==="
+          "$NOVA" help extension whoami || true
+          echo "=== keychain ==="
+          security default-keychain || true
+          security list-keychains || true
+      - name: Publish extension bundle
+        if: ${{ inputs.dry_run == false }}
+        env:
+          PANIC_EMAIL: ${{ secrets.PANIC_EMAIL }}
+          PANIC_PASSWORD: ${{ secrets.PANIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          NOVA="/Applications/Nova.app/Contents/SharedSupport/nova"
+          if [ -z "$PANIC_EMAIL" ] || [ -z "$PANIC_PASSWORD" ]; then
+            echo "Missing PANIC_EMAIL or PANIC_PASSWORD secrets" >&2
+            exit 1
+          fi
+          # Ensure a writable unlocked keychain exists for macOS Keychain storage
+          KC_PASS="$(uuidgen)"
+          KC_PATH="$RUNNER_TEMP/nova-publish.keychain-db"
+          security create-keychain -p "$KC_PASS" "$KC_PATH"
+          security default-keychain -s "$KC_PATH"
+          security unlock-keychain -p "$KC_PASS" "$KC_PATH"
+          security set-keychain-settings -t 3600 -u "$KC_PATH"
+          expect <<'EOF'
+          set timeout 60
+          log_user 1
+          spawn /Applications/Nova.app/Contents/SharedSupport/nova extension login
+          expect {
+            -re {(?i)email|username} {
+              send -- "$env(PANIC_EMAIL)\r"
+              exp_continue
+            }
+            -re {(?i)password} {
+              log_user 0
+              send -- "$env(PANIC_PASSWORD)\r"
+              log_user 1
+              exp_continue
+            }
+            eof
+          }
+          catch wait result
+          exit [lindex $result 3]
+          EOF
+          "$NOVA" extension whoami
+          expect <<'EOF'
+          set timeout 120
+          spawn /Applications/Nova.app/Contents/SharedSupport/nova extension publish Nodecode.novaextension
+          expect {
+            -re {(?i)\(y/n\)|continue|confirm|publish\?} {
+              send -- "y\r"
+              exp_continue
+            }
+            eof
+          }
+          catch wait result
+          exit [lindex $result 3]
+          EOF
+          "$NOVA" extension logout || true
+          security delete-keychain "$KC_PATH" || true
