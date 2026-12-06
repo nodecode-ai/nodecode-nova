@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Validate and show CLI flags without publishing"
+        description: "Validate only without publishing"
         type: boolean
         default: true
 
 jobs:
   publish:
     runs-on: macos-15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,9 +22,7 @@ jobs:
       - name: Install Panic Nova CLI
         run: brew install --cask nova
       - name: Validate bundle
-        run: |
-          NOVA="/Applications/Nova.app/Contents/SharedSupport/nova"
-          "$NOVA" extension validate Nodecode.novaextension
+        run: /Applications/Nova.app/Contents/SharedSupport/nova extension validate Nodecode.novaextension
       - name: Publish extension bundle
         if: ${{ inputs.dry_run == false }}
         env:
@@ -39,31 +38,98 @@ jobs:
           KC_PASS="$(uuidgen)"
           KC_PATH="$RUNNER_TEMP/nova-publish.keychain-db"
           security create-keychain -p "$KC_PASS" "$KC_PATH"
-          security list-keychains -d user -s "$KC_PATH" /Users/runner/Library/Keychains/login.keychain-db
+          security list-keychains -d user -s "$KC_PATH"
           security default-keychain -s "$KC_PATH"
           security unlock-keychain -p "$KC_PASS" "$KC_PATH"
           security set-keychain-settings -t 3600 -u "$KC_PATH"
-          expect <<'EOF'
-          set timeout 60
-          log_user 1
-          spawn /Applications/Nova.app/Contents/SharedSupport/nova extension login
-          expect {
-            -re {(?i)email|username} {
-              send -- "$env(PANIC_EMAIL)\r"
-              exp_continue
-            }
-            -re {(?i)password} {
-              log_user 0
-              send -- "$env(PANIC_PASSWORD)\r"
-              log_user 1
-              exp_continue
-            }
-            eof
-          }
-          catch wait result
-          exit [lindex $result 3]
-          EOF
-          "$NOVA" extension whoami
-          "$NOVA" extension publish Nodecode.novaextension --no-confirm
-          "$NOVA" extension logout || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC_PATH" || true
+
+          python3 - <<'PY'
+          import os, pty, select, subprocess, time, signal
+
+          NOVA = "/Applications/Nova.app/Contents/SharedSupport/nova"
+          EMAIL = os.environ["PANIC_EMAIL"]
+          PW = os.environ["PANIC_PASSWORD"]
+
+          def run_pty(cmd, timeout=30, on_buf=None):
+              master, slave = pty.openpty()
+              proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+              os.close(slave)
+              buf = b""
+              sent = set()
+              deadline = time.time() + timeout
+              while time.time() < deadline:
+                  r, _, _ = select.select([master], [], [], 0.5)
+                  if r:
+                      try:
+                          chunk = os.read(master, 4096)
+                      except OSError:
+                          break
+                      if not chunk:
+                          break
+                      buf += chunk
+                      safe = chunk.decode("utf-8", "replace").replace(PW, "[REDACTED]")
+                      print(safe, end="", flush=True)
+                      if on_buf:
+                          on_buf(buf, master, sent)
+                  if proc.poll() is not None:
+                      # drain
+                      while True:
+                          r, _, _ = select.select([master], [], [], 0.1)
+                          if not r:
+                              break
+                          try:
+                              chunk = os.read(master, 4096)
+                          except OSError:
+                              break
+                          if not chunk:
+                              break
+                          buf += chunk
+                          print(chunk.decode("utf-8", "replace").replace(PW, "[REDACTED]"), end="", flush=True)
+                      break
+              if proc.poll() is None:
+                  print(f"\n[TIMEOUT after {timeout}s for {cmd}]", flush=True)
+                  ps = subprocess.run(["ps", "-axo", "pid,ppid,comm,args"], capture_output=True, text=True)
+                  for line in ps.stdout.splitlines():
+                      if "nova" in line.lower() or "security" in line.lower() or "auth" in line.lower():
+                          print("  PS:", line[:180], flush=True)
+                  proc.kill()
+                  proc.wait()
+              os.close(master)
+              return proc.returncode, buf.decode("utf-8", "replace")
+
+          print("=== 1. nova extension whoami ===", flush=True)
+          rc_w, _ = run_pty([NOVA, "extension", "whoami"], timeout=15)
+          print(f"\nwhoami rc={rc_w}", flush=True)
+
+          print("=== 2. nova extension login ===", flush=True)
+          def login_handler(buf, master, sent):
+              low = buf.decode("utf-8", "replace").lower()
+              if ("email" in low or "username" in low) and "email" not in sent:
+                  sent.add("email")
+                  time.sleep(0.2)
+                  os.write(master, (EMAIL + "\n").encode())
+              if "password" in low and "password" not in sent:
+                  sent.add("password")
+                  time.sleep(0.2)
+                  os.write(master, (PW + "\n").encode())
+
+          rc_l, _ = run_pty([NOVA, "extension", "login"], timeout=30, on_buf=login_handler)
+          print(f"\nlogin rc={rc_l}", flush=True)
+          if rc_l != 0:
+              raise SystemExit(rc_l)
+
+          print("=== 3. nova extension whoami (post-login) ===", flush=True)
+          rc_w2, _ = run_pty([NOVA, "extension", "whoami"], timeout=15)
+          print(f"\nwhoami2 rc={rc_w2}", flush=True)
+
+          print("=== 4. nova extension publish ===", flush=True)
+          rc_p, _ = run_pty([NOVA, "extension", "publish", "Nodecode.novaextension", "--no-confirm"], timeout=90)
+          print(f"\npublish rc={rc_p}", flush=True)
+          if rc_p != 0:
+              raise SystemExit(rc_p)
+
+          print("=== 5. nova extension logout ===", flush=True)
+          run_pty([NOVA, "extension", "logout"], timeout=15)
+          PY
           security delete-keychain "$KC_PATH" || true
